@@ -1,0 +1,1450 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Programmable Social Ledger — Konsol Operasi & Audit zk-STARK</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        shell: '#0b0c0e',
+                        surface: '#121417',
+                        card: '#181b1f',
+                        elevated: '#1f2328',
+                        line: '#262a30',
+                        ink: '#f1f3f5',
+                        sub: '#8a919e',
+                        muted: '#5c6370',
+                        ok: '#3ecf8e',
+                        warn: '#f59e0b',
+                        err: '#ef4444'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            background-color: #0b0c0e;
+            color: #f1f3f5;
+            font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+        }
+        .tabular { font-variant-numeric: tabular-nums; }
+
+        /* Tactical Coordinate Grid Canvas (Map-like Dark Vector Surface) */
+        .tactical-map-bg {
+            background-color: #0e1013;
+            background-image:
+                linear-gradient(to right, #16191e 1px, transparent 1px),
+                linear-gradient(to bottom, #16191e 1px, transparent 1px),
+                linear-gradient(to right, #121519 1px, transparent 1px),
+                linear-gradient(to bottom, #121519 1px, transparent 1px);
+            background-size: 96px 96px, 96px 96px, 24px 24px, 24px 24px;
+        }
+
+        /* Animated SVG Signal Path */
+        @keyframes dashSignal {
+            to { stroke-dashoffset: -28; }
+        }
+        .signal-Flow {
+            stroke-dasharray: 8 6;
+            animation: dashSignal 0.9s linear infinite;
+        }
+
+        /* Custom Restrained Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0b0c0e; }
+        ::-webkit-scrollbar-thumb { background: #262a30; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #363c45; }
+
+        /* Crisp Toggle Switch (Only switches & dials use circular geometry) */
+        .tac-switch {
+            position: relative;
+            width: 34px;
+            height: 18px;
+            background: #262a30;
+            border-radius: 9999px;
+            transition: background 0.2s ease;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .tac-switch::after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 14px;
+            height: 14px;
+            background: #8a919e;
+            border-radius: 50%;
+            transition: transform 0.2s ease, background 0.2s ease;
+        }
+        .tac-switch.on { background: rgba(62, 207, 142, 0.22); border: 1px solid #3ecf8e; }
+        .tac-switch.on::after {
+            transform: translateX(16px);
+            background: #3ecf8e;
+            top: 1px;
+            left: 1px;
+        }
+
+        /* Node Box Hover & Active States (Sharp 6px Corners) */
+        .topo-node {
+            transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease;
+        }
+        .topo-node:hover { border-color: #454c56; }
+        .topo-node.node-selected {
+            background-color: #1c2026;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col lg:flex-row overflow-x-hidden selection:bg-ok/20 selection:text-ok">
+
+    <!-- ================= 1. LEFT SLIM VERTICAL ICON RAIL ================= -->
+    <aside class="w-full lg:w-14 bg-shell border-b lg:border-b-0 lg:border-r border-line flex lg:flex-col items-center justify-between px-3 py-2.5 lg:py-4 shrink-0 z-30">
+        <!-- Brand Geometric Mark -->
+        <div class="flex lg:flex-col items-center gap-4 lg:gap-6">
+            <button onclick="switchView('console')" title="Programmable Social Ledger" class="w-9 h-9 flex items-center justify-center text-ok hover:text-ink transition">
+                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"></polygon>
+                    <line x1="12" y1="22" x2="12" y2="12"></line>
+                    <polyline points="21 7 12 12 3 7"></polyline>
+                </svg>
+            </button>
+
+            <!-- Primary Navigation Icons (Active = crisp white circle like Haulix reference) -->
+            <nav class="flex lg:flex-col items-center gap-2">
+                <button id="rail-console" onclick="switchView('console')" title="Konsol Operasi & Simulasi Alur" class="w-9 h-9 rounded-full flex items-center justify-center transition bg-ink text-shell">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                        <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                        <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+                        <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                    </svg>
+                </button>
+
+                <button id="rail-audit" onclick="switchView('audit')" title="Komparasi Audit: Publik vs BPK & KPK" class="w-9 h-9 rounded-full flex items-center justify-center transition text-sub hover:text-ink hover:bg-elevated">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <path d="M12 3l8 4v5c0 5.25-3.5 9.75-8 11-4.5-1.25-8-5.75-8-11V7l8-4z"></path>
+                        <path d="M9 12l2 2 4-4"></path>
+                    </svg>
+                </button>
+
+                <button id="rail-specs" onclick="switchView('specs')" title="Spesifikasi 3 Pilar & Smart Contract" class="w-9 h-9 rounded-full flex items-center justify-center transition text-sub hover:text-ink hover:bg-elevated">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <polyline points="16 18 22 12 16 6"></polyline>
+                        <polyline points="8 6 2 12 8 18"></polyline>
+                    </svg>
+                </button>
+            </nav>
+        </div>
+
+        <!-- Bottom Rail Utility Controls -->
+        <div class="flex lg:flex-col items-center gap-2">
+            <button onclick="resetSimulation()" title="Reset Simulasi ke Tahap Awal" class="w-8 h-8 rounded-md flex items-center justify-center text-sub hover:text-ink hover:bg-elevated transition">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                    <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+                    <polyline points="3 3 3 8 8 8"></polyline>
+                </svg>
+            </button>
+            <button onclick="toggleGuideModal()" title="Panduan Pembacaan Simulator" class="w-8 h-8 rounded-md flex items-center justify-center text-sub hover:text-ink hover:bg-elevated transition">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                    <circle cx="12" cy="12" r="9"></circle>
+                    <path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 1.5-2.5 2-2.5 3.5"></path>
+                    <line x1="12" y1="16.5" x2="12.01" y2="16.5"></line>
+                </svg>
+            </button>
+        </div>
+    </aside>
+
+    <!-- ================= MAIN WORKSPACE SHELL ================= -->
+    <div class="flex-1 flex flex-col min-w-0 bg-surface">
+
+        <!-- 2. TOP TELEMETRY HEADER BAR (FLAT METRICS, ZERO PILL SLOP) -->
+        <header class="min-h-[48px] px-4 lg:px-6 py-2 bg-surface border-b border-line flex flex-wrap items-center justify-between gap-4 text-xs">
+            <!-- Left Inline Flat Telemetry -->
+            <div class="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sub">
+                <div class="flex items-center gap-2">
+                    <svg class="w-3.5 h-3.5 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="3" width="20" height="6" rx="1"/><rect x="2" y="15" width="20" height="6" rx="1"/></svg>
+                    <span>Validator BFT:</span>
+                    <strong id="telValidator" class="font-mono text-ink tabular">5/5</strong>
+                </div>
+                <span class="text-line hidden sm:inline">|</span>
+                <div class="flex items-center gap-2">
+                    <svg class="w-3.5 h-3.5 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg>
+                    <span>Sumber Oracle:</span>
+                    <strong id="telOracle" class="font-mono text-ink tabular">4/4</strong>
+                </div>
+                <span class="text-line hidden sm:inline">|</span>
+                <div class="flex items-center gap-2">
+                    <span>Pagu Terkunci:</span>
+                    <strong class="font-mono text-ink tabular">Rp120,0T</strong>
+                </div>
+                <span class="text-line hidden md:inline">|</span>
+                <div class="hidden md:flex items-center gap-2">
+                    <span>Bukti zk-STARK:</span>
+                    <strong id="telStark" class="font-mono text-ok tabular">100% Sah</strong>
+                </div>
+                <span class="text-line hidden xl:inline">|</span>
+                <div class="hidden xl:flex items-center gap-2">
+                    <span>Circuit Breaker:</span>
+                    <span id="telBreakerDot" class="w-1.5 h-1.5 rounded-full bg-ok"></span>
+                    <strong id="telBreakerText" class="font-mono text-ink">Siaga Normal</strong>
+                </div>
+            </div>
+
+            <!-- Right Search Filter & Operator Context -->
+            <div class="flex items-center gap-4 ml-auto">
+                <div class="relative hidden sm:flex items-center">
+                    <svg class="w-3.5 h-3.5 text-muted absolute left-2.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                        <circle cx="11" cy="11" r="7"></circle>
+                        <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
+                    </svg>
+                    <input id="quickSearchInput" oninput="handleQuickFilter(this.value)" type="text" placeholder="Cari skenario (BLT, UMKM, Anomali)..." class="bg-card border border-line rounded-md pl-8 pr-3 py-1 text-xs text-ink placeholder-muted focus:outline-none focus:border-sub w-60 transition">
+                </div>
+                <div class="flex items-center gap-2.5 pl-2 border-l border-line">
+                    <div class="w-7 h-7 rounded bg-elevated border border-line flex items-center justify-center font-mono text-[11px] font-semibold text-ink">
+                        KN
+                    </div>
+                    <div class="leading-tight hidden md:block">
+                        <div class="text-xs font-medium text-ink">Konsorsium Node</div>
+                        <div class="text-[11px] text-muted">TI · Manajemen · Akuntansi</div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- 3. TITLE & SCENARIO CONTROL STRIP -->
+        <section class="px-4 lg:px-6 pt-4 pb-3 border-b border-line bg-surface space-y-3.5">
+            <!-- Title Row (Plain Muted Subtitle, NO Rounded Background Pills) -->
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div>
+                    <h1 class="text-xl sm:text-[22px] font-bold tracking-tight text-ink">Programmable Social Ledger</h1>
+                    <p class="text-xs text-sub mt-0.5">
+                        PKM-GFT &middot; Tema 3 Pencegahan dan Pemberantasan Korupsi &middot; Simulasi penyaluran &amp; audit otomatis BLT dan Sembako berbasis zk-STARK
+                    </p>
+                </div>
+
+                <!-- View Switcher Tabs (Visible on all screens) + Execution Buttons -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button id="btnAutoPlay" onclick="toggleAutoPlay()" class="px-3 py-1.5 rounded-md bg-elevated hover:bg-line border border-line text-xs font-medium text-ink flex items-center gap-2 transition">
+                        <svg id="iconPlaySvg" class="w-3.5 h-3.5 text-ok" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+                        <span id="txtAutoPlay">Putar Otomatis</span>
+                    </button>
+                    <button onclick="stepForward()" class="px-3 py-1.5 rounded-md bg-ink hover:bg-white text-shell text-xs font-semibold flex items-center gap-1.5 transition">
+                        <span>Langkah Berikutnya</span>
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Scenario Selector Bar & Operational Switches -->
+            <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pt-1">
+                <!-- Flat Scenario Tabs (Crisp Rectangular Active State, No Pill Slop) -->
+                <div class="flex flex-wrap items-center gap-1 bg-shell p-1 rounded-md border border-line">
+                    <button id="scenTab-A" onclick="selectScenario('A')" class="scen-tab px-3 py-1.5 rounded text-xs font-medium transition flex items-center gap-2 bg-elevated text-ink border border-line">
+                        <span class="font-mono text-[11px] text-sub">01</span>
+                        <span>BLT Tunai (Unbanked)</span>
+                    </button>
+                    <button id="scenTab-B" onclick="selectScenario('B')" class="scen-tab px-3 py-1.5 rounded text-xs font-medium transition flex items-center gap-2 text-sub hover:text-ink border border-transparent">
+                        <span class="font-mono text-[11px] text-muted">02</span>
+                        <span>Voucher Sembako UMKM</span>
+                    </button>
+                    <button id="scenTab-C" onclick="selectScenario('C')" class="scen-tab px-3 py-1.5 rounded text-xs font-medium transition flex items-center gap-2 text-sub hover:text-ink border border-transparent">
+                        <span class="font-mono text-[11px] text-muted">03</span>
+                        <span>Anomali: Inclusion Error</span>
+                    </button>
+                    <button id="scenTab-D" onclick="selectScenario('D')" class="scen-tab px-3 py-1.5 rounded text-xs font-medium transition flex items-center gap-2 text-sub hover:text-ink border border-transparent">
+                        <span class="font-mono text-[11px] text-muted">04</span>
+                        <span>Anomali: Manipulasi Server</span>
+                    </button>
+                </div>
+
+                <!-- Right Switches + Sub-view Quick Links -->
+                <div class="flex flex-wrap items-center gap-5 text-xs">
+                    <!-- Sub-view inline links for instant discoverability -->
+                    <div class="flex items-center gap-3 text-sub border-r border-line pr-4">
+                        <button id="subnav-console" onclick="switchView('console')" class="text-ink font-semibold underline underline-offset-4 decoration-ok">Peta Alur</button>
+                        <button id="subnav-audit" onclick="switchView('audit')" class="hover:text-ink transition">Portal Publik vs BPK/KPK</button>
+                        <button id="subnav-specs" onclick="switchView('specs')" class="hover:text-ink transition">Kode &amp; Arsitektur</button>
+                    </div>
+
+                    <!-- Switch 1: Analogy Mode -->
+                    <div onclick="toggleAnalogyMode()" class="flex items-center gap-2.5 cursor-pointer select-none">
+                        <span class="text-sub">Bahasa Analogi (Non-IT / FEB)</span>
+                        <div id="swAnalogy" class="tac-switch"></div>
+                    </div>
+
+                    <!-- Switch 2: Show Cryptographic Hashes -->
+                    <div onclick="toggleHashOverlay()" class="flex items-center gap-2.5 cursor-pointer select-none">
+                        <span class="text-sub">Payload Hash</span>
+                        <div id="swHash" class="tac-switch on"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= VIEW 1: KONSOL OPERASI & SIMULASI ALUR (DEFAULT) ================= -->
+        <main id="view-console" class="flex-1 p-4 lg:p-5 flex flex-col">
+            <!-- Map-Style Dark Operations Container -->
+            <div class="flex-1 tactical-map-bg border border-line rounded-lg relative overflow-hidden flex flex-col xl:flex-row p-4 gap-5 min-h-[580px]">
+
+                <!-- LEFT DOCKED INSPECTION CARD (Inspired by TX-4821-HX Panel in Screenshot) -->
+                <div class="w-full xl:w-[400px] bg-card/95 border border-line rounded-lg p-4 flex flex-col justify-between shrink-0 z-10 shadow-2xl">
+                    <div class="space-y-4">
+                        <!-- Card Header: Transaction Code & Plain Status Dot -->
+                        <div class="flex items-start justify-between gap-3 pb-3 border-b border-line">
+                            <div class="flex items-start gap-3">
+                                <div class="w-9 h-9 rounded-md bg-elevated border border-line flex items-center justify-center text-sub shrink-0 mt-0.5">
+                                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                                        <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+                                        <line x1="2" y1="10" x2="22" y2="10"></line>
+                                    </svg>
+                                </div>
+                                <div>
+                                    <div class="flex items-center gap-2.5">
+                                        <h2 id="inspTxId" class="font-mono text-base font-bold text-ink tracking-tight">TX-BLT-2027-0841</h2>
+                                        <span class="flex items-center gap-1.5 text-[11px] font-mono">
+                                            <span id="inspStatusDot" class="w-1.5 h-1.5 rounded-full bg-ok"></span>
+                                            <span id="inspStatusText" class="text-ok font-medium">TERVERIFIKASI</span>
+                                        </span>
+                                    </div>
+                                    <p id="inspSubtitle" class="text-xs text-sub mt-0.5 font-mono">
+                                        KPM Desil 1 &middot; NIK 3201••••••••0042 &middot; Agen BUMDes
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Stage Route & Progress Bar -->
+                        <div class="space-y-2">
+                            <div class="flex items-center justify-between text-xs">
+                                <span id="inspRouteLabel" class="text-ink font-medium">Kas Negara &rarr; Agen Pos/BUMDes</span>
+                                <span class="font-mono tabular">
+                                    <strong id="inspStepLabel" class="text-ink">Tahap 1/4</strong>
+                                    <span id="inspPctLabel" class="text-sub ml-1">25%</span>
+                                </span>
+                            </div>
+                            <!-- Progress Track -->
+                            <div class="w-full h-1.5 bg-elevated rounded-sm overflow-hidden">
+                                <div id="inspProgressBar" class="h-full bg-warn transition-all duration-300" style="width: 25%"></div>
+                            </div>
+                            <div class="flex items-center justify-between text-[11px] text-sub pt-0.5">
+                                <span id="inspStageDesc">Mengunci alokasi DIPA pada Smart Contract</span>
+                                <span id="inspLatency" class="font-mono text-muted">Finalitas: ~0.42s</span>
+                            </div>
+                        </div>
+
+                        <!-- TWO VISUAL TELEMETRY GAUGES (Matching Speed & Fuel Widgets in Screenshot) -->
+                        <div class="grid grid-cols-2 gap-3">
+                            <!-- Gauge 1: Skor Validasi Oracle (Semi-Circular Dial) -->
+                            <div class="bg-elevated/80 border border-line rounded-md p-3 flex flex-col justify-between">
+                                <div class="flex items-center justify-between text-[11px]">
+                                    <span class="text-sub">Kepatuhan Oracle</span>
+                                    <span id="gaugeOracleTag" class="font-mono text-ok">4/4 Sah</span>
+                                </div>
+                                <div class="my-1 flex flex-col items-center">
+                                    <svg class="w-32 h-20" viewBox="0 0 120 72">
+                                        <!-- Background Arc -->
+                                        <path d="M 14 60 A 46 46 0 0 1 106 60" fill="none" stroke="#262a30" stroke-width="7" stroke-linecap="butt"/>
+                                        <!-- Active Value Arc -->
+                                        <path id="oracleArcPath" d="M 14 60 A 46 46 0 0 1 106 60" fill="none" stroke="#3ecf8e" stroke-width="7" stroke-dasharray="145" stroke-dashoffset="0" class="transition-all duration-500"/>
+                                        <!-- Tick Marks -->
+                                        <line x1="14" y1="60" x2="20" y2="60" stroke="#5c6370" stroke-width="1.5"/>
+                                        <line x1="60" y1="14" x2="60" y2="20" stroke="#5c6370" stroke-width="1.5"/>
+                                        <line x1="106" y1="60" x2="100" y2="60" stroke="#5c6370" stroke-width="1.5"/>
+                                        <!-- Needle -->
+                                        <g id="oracleNeedle" style="transform-origin: 60px 60px; transform: rotate(90deg); transition: transform 0.5s cubic-bezier(0.4,0,0.2,1);">
+                                            <line x1="60" y1="60" x2="60" y2="23" stroke="#f1f3f5" stroke-width="2"/>
+                                            <circle cx="60" cy="60" r="3.5" fill="#f1f3f5"/>
+                                        </g>
+                                    </svg>
+                                    <div id="gaugeOracleValue" class="font-mono text-base font-bold text-ink tabular -mt-2">100%</div>
+                                    <div class="text-[10px] text-muted">Skor Verifikasi Silang</div>
+                                </div>
+                            </div>
+
+                            <!-- Gauge 2: Integritas Dana Tersalur (Circular Tank Fill Meter) -->
+                            <div class="bg-elevated/80 border border-line rounded-md p-3 flex flex-col justify-between">
+                                <div class="flex items-center justify-between text-[11px]">
+                                    <span class="text-sub">Integritas Dana</span>
+                                    <span id="gaugeFundTag" class="font-mono text-warn">Utuh 100%</span>
+                                </div>
+                                <div class="my-1 flex flex-col items-center justify-center">
+                                    <div class="relative w-24 h-24 rounded-full border border-line bg-shell overflow-hidden flex flex-col items-center justify-center">
+                                        <!-- Liquid Wave Fill -->
+                                        <div id="fundFillLevel" class="absolute bottom-0 left-0 right-0 bg-warn/25 border-t border-warn transition-all duration-500" style="height: 78%;"></div>
+                                        <div class="relative z-10 text-center px-1">
+                                            <div id="gaugeFundNominal" class="font-mono text-xs font-bold text-ink tabular">Rp600rb</div>
+                                            <div id="gaugeFundCut" class="font-mono text-[10px] text-sub mt-0.5">Pungli: Rp0</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Interactive Warung Cart Simulator (Appears on Scenario 02) -->
+                        <div id="warungSimulatorBox" class="hidden bg-shell border border-line rounded-md p-3 space-y-2">
+                            <div class="flex items-center justify-between text-xs">
+                                <span class="font-semibold text-ink">Uji Keranjang Kasir Warung UMKM</span>
+                                <span id="warungRuleText" class="font-mono text-[11px] text-ok">PBM: Pangan Pokok</span>
+                            </div>
+                            <p class="text-[11px] text-sub">Centang item untuk menguji filter Purpose-Bound Smart Contract:</p>
+                            <div class="grid grid-cols-2 gap-1.5 text-xs pt-0.5">
+                                <label class="flex items-center gap-2 p-1.5 rounded bg-card border border-line cursor-pointer hover:border-sub">
+                                    <input type="checkbox" id="cbBeras" checked onchange="onCartChange()" class="accent-emerald-500">
+                                    <span class="truncate">Beras 5kg (Rp75rb)</span>
+                                </label>
+                                <label class="flex items-center gap-2 p-1.5 rounded bg-card border border-line cursor-pointer hover:border-sub">
+                                    <input type="checkbox" id="cbTelur" checked onchange="onCartChange()" class="accent-emerald-500">
+                                    <span class="truncate">Telur 2kg (Rp58rb)</span>
+                                </label>
+                                <label class="flex items-center gap-2 p-1.5 rounded bg-card border border-line cursor-pointer hover:border-sub">
+                                    <input type="checkbox" id="cbMinyak" checked onchange="onCartChange()" class="accent-emerald-500">
+                                    <span class="truncate">Minyak 2L (Rp34rb)</span>
+                                </label>
+                                <label class="flex items-center gap-2 p-1.5 rounded bg-card border border-err/40 cursor-pointer hover:border-err text-ink">
+                                    <input type="checkbox" id="cbRokok" onchange="onCartChange()" class="accent-red-500">
+                                    <span class="truncate text-err font-medium">Rokok (Non-Pangan)</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Quick Forensic Jump Button (Appears on Anomaly Scenarios) -->
+                        <div id="anomalyActionBox" class="hidden">
+                            <button onclick="switchView('audit')" class="w-full py-2 px-3 rounded-md bg-elevated hover:bg-line border border-warn/50 text-warn text-xs font-semibold flex items-center justify-between transition">
+                                <span>Buka Ruang Forensik Multi-Sig (BPK + KPK)</span>
+                                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Bottom Notice Bar inside Inspector Card (Like "Required Break" strip in Screenshot) -->
+                    <div id="inspNoticeBar" class="mt-4 px-3 py-2.5 rounded-md border border-ok/30 bg-ok/10 flex items-start gap-2.5 text-xs">
+                        <svg id="inspNoticeIcon" class="w-4 h-4 text-ok shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                            <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                        <div id="inspNoticeText" class="text-ink leading-relaxed text-[11px]">
+                            Bukti zk-STARK siap diterbitkan tanpa mengekspos NIK warga (Patuh UU PDP).
+                        </div>
+                    </div>
+                </div>
+
+                <!-- RIGHT SPATIAL TOPOLOGY & WORKFLOW CANVAS -->
+                <div class="flex-1 flex flex-col justify-between relative min-w-0">
+
+                    <!-- Top Bar Inside Canvas: Stage Breadcrumb & Radial BFT Consensus Ring (Compass Inspired) -->
+                    <div class="flex items-start justify-between gap-4">
+                        <div class="space-y-1">
+                            <div class="font-mono text-[11px] uppercase tracking-wider text-muted">Topologi Alur Eksekusi &middot; Klik Tahap Untuk Inspeksi</div>
+                            <div id="canvasModeLabel" class="text-xs text-sub">
+                                Mode Teknis Aktif: Menampilkan interaksi protokol BFT, mTLS/TEE Oracle, PBM, dan sirkuit zk-STARK.
+                            </div>
+                        </div>
+
+                        <!-- Radial BFT Consensus Ring Widget (Inspired by Compass in Haulix UI) -->
+                        <div class="hidden sm:flex items-center gap-3 bg-card/90 border border-line rounded-lg px-3 py-2 shrink-0">
+                            <div class="relative w-14 h-14 flex items-center justify-center">
+                                <svg class="w-14 h-14" viewBox="0 0 64 64">
+                                    <circle cx="32" cy="32" r="27" fill="#0e1013" stroke="#262a30" stroke-width="1.5"/>
+                                    <circle cx="32" cy="32" r="21" fill="none" stroke="#1f2328" stroke-width="1" stroke-dasharray="2 3"/>
+                                    <!-- 5 Validator Node Dots around Perimeter -->
+                                    <circle id="ringNode-0" cx="32" cy="7" r="3" fill="#3ecf8e"/>
+                                    <circle id="ringNode-1" cx="56" cy="24" r="3" fill="#3ecf8e"/>
+                                    <circle id="ringNode-2" cx="47" cy="52" r="3" fill="#3ecf8e"/>
+                                    <circle id="ringNode-3" cx="17" cy="52" r="3" fill="#3ecf8e"/>
+                                    <circle id="ringNode-4" cx="8" cy="24" r="3" fill="#3ecf8e"/>
+                                </svg>
+                                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                                    <span id="ringQuorumText" class="font-mono text-[11px] font-bold text-ink">5/5</span>
+                                    <span class="font-mono text-[8px] text-muted">BFT</span>
+                                </div>
+                            </div>
+                            <div class="text-[11px] leading-snug">
+                                <div class="font-semibold text-ink">Konsensus Node</div>
+                                <div id="ringStatusSub" class="text-ok font-mono text-[10px]">Kuorum &ge; 2/3 Sah</div>
+                                <div class="text-muted text-[10px]">Kemenkeu &middot; BI &middot; BPK &middot; KPK</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- CENTER INTERACTIVE 4-STAGE ARCHITECTURE PIPELINE -->
+                    <div class="my-auto py-4">
+                        <div class="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-3.5 relative">
+
+                            <!-- STAGE 1 NODE -->
+                            <div id="topoNode-1" onclick="setStep(1)" class="topo-node cursor-pointer bg-card/95 border border-ok rounded-md p-3.5 flex flex-col justify-between">
+                                <div>
+                                    <div class="flex items-center justify-between text-[11px] font-mono text-sub mb-2">
+                                        <span>TAHAP 01</span>
+                                        <span id="node1State" class="text-ok">&bull; AKTIF</span>
+                                    </div>
+                                    <h3 id="node1Title" class="text-sm font-bold text-ink">Alokasi &amp; Kunci Dana</h3>
+                                    <p id="node1Tech" class="text-[11px] text-sub mt-0.5">Permissioned Blockchain + Smart Contract</p>
+
+                                    <div class="mt-3 pt-2.5 border-t border-line space-y-1.5 text-[11px]">
+                                        <div class="flex justify-between">
+                                            <span class="text-muted">Loker Aktif:</span>
+                                            <span id="node1Locker" class="font-mono text-ink">LOKER_BLT_TUNAI</span>
+                                        </div>
+                                        <div class="flex justify-between">
+                                            <span class="text-muted">Sifat Buku Besar:</span>
+                                            <span class="font-mono text-ink">Append-Only</span>
+                                        </div>
+                                        <div class="flex justify-between">
+                                            <span class="text-muted">Konsensus BFT:</span>
+                                            <span id="node1Bft" class="font-mono text-ok">5/5 Setuju</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="hash-overlay mt-3 pt-2 border-t border-line/60 font-mono text-[10px] text-muted truncate">
+                                    BLK#88412 &middot; 0x7a9c...31f0
+                                </div>
+                            </div>
+
+                            <!-- STAGE 2 NODE -->
+                            <div id="topoNode-2" onclick="setStep(2)" class="topo-node cursor-pointer bg-card/95 border border-line rounded-md p-3.5 flex flex-col justify-between">
+                                <div>
+                                    <div class="flex items-center justify-between text-[11px] font-mono text-sub mb-2">
+                                        <span>TAHAP 02</span>
+                                        <span id="node2State" class="text-muted">&bull; MENUNGGU</span>
+                                    </div>
+                                    <h3 id="node2Title" class="text-sm font-bold text-ink">Validasi Multi-Sumber</h3>
+                                    <p id="node2Tech" class="text-[11px] text-sub mt-0.5">API Oracle (mTLS + Hardware TEE)</p>
+
+                                    <div id="node2Checks" class="mt-3 pt-2.5 border-t border-line space-y-1.5 text-[11px] font-mono">
+                                        <!-- Dynamic Oracle check rows -->
+                                    </div>
+                                </div>
+                                <div class="hash-overlay mt-3 pt-2 border-t border-line/60 font-mono text-[10px] text-muted truncate">
+                                    TEE_SIG &middot; mTLS_TLS1.3_VERIFIED
+                                </div>
+                            </div>
+
+                            <!-- STAGE 3 NODE -->
+                            <div id="topoNode-3" onclick="setStep(3)" class="topo-node cursor-pointer bg-card/95 border border-line rounded-md p-3.5 flex flex-col justify-between">
+                                <div>
+                                    <div class="flex items-center justify-between text-[11px] font-mono text-sub mb-2">
+                                        <span>TAHAP 03</span>
+                                        <span id="node3State" class="text-muted">&bull; MENUNGGU</span>
+                                    </div>
+                                    <h3 id="node3Title" class="text-sm font-bold text-ink">Eksekusi Tanpa Perantara</h3>
+                                    <p id="node3Tech" class="text-[11px] text-sub mt-0.5">Purpose-Bound Money (PBM)</p>
+
+                                    <div id="node3Details" class="mt-3 pt-2.5 border-t border-line space-y-1.5 text-[11px]">
+                                        <!-- Dynamic settlement summary -->
+                                    </div>
+                                </div>
+                                <div class="hash-overlay mt-3 pt-2 border-t border-line/60 font-mono text-[10px] text-muted truncate">
+                                    SPAN_API / CBDC_SETTLEMENT
+                                </div>
+                            </div>
+
+                            <!-- STAGE 4 NODE -->
+                            <div id="topoNode-4" onclick="setStep(4)" class="topo-node cursor-pointer bg-card/95 border border-line rounded-md p-3.5 flex flex-col justify-between">
+                                <div>
+                                    <div class="flex items-center justify-between text-[11px] font-mono text-sub mb-2">
+                                        <span>TAHAP 04</span>
+                                        <span id="node4State" class="text-muted">&bull; MENUNGGU</span>
+                                    </div>
+                                    <h3 id="node4Title" class="text-sm font-bold text-ink">Audit zk-STARK &amp; Privasi</h3>
+                                    <p id="node4Tech" class="text-[11px] text-sub mt-0.5">Post-Quantum FRI + Viewing Key</p>
+
+                                    <div id="node4Details" class="mt-3 pt-2.5 border-t border-line space-y-1.5 text-[11px]">
+                                        <!-- Dynamic zk-STARK & Auditor status -->
+                                    </div>
+                                </div>
+                                <div id="node4ProofHash" class="hash-overlay mt-3 pt-2 border-t border-line/60 font-mono text-[10px] text-ok truncate">
+                                    STARK_FRI &middot; 0x9f8a...c41e
+                                </div>
+                            </div>
+
+                        </div>
+                    </div>
+
+                    <!-- BOTTOM STAGE EXPLANATION DRAWER & LIVE EVENT LOG -->
+                    <div class="bg-card/95 border border-line rounded-md p-3.5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+                        <div class="lg:col-span-8 space-y-1">
+                            <div class="flex items-center gap-2 text-xs">
+                                <span id="drawerStageTag" class="font-mono font-semibold text-ok">INSPEKSI TAHAP 01</span>
+                                <span class="text-muted">&middot;</span>
+                                <span id="drawerStageHeading" class="font-semibold text-ink">Penguncian Pagu Anggaran Lintas Lembaga</span>
+                            </div>
+                            <p id="drawerStageBody" class="text-xs text-sub leading-relaxed">
+                                <!-- Filled dynamically according to step, scenario, and Analogy/Technical switch -->
+                            </p>
+                        </div>
+                        <div class="lg:col-span-4 lg:border-l border-line lg:pl-4 flex flex-col justify-between gap-2">
+                            <div class="text-[10px] font-mono uppercase tracking-wider text-muted">Log Kejadian Terakhir</div>
+                            <div id="miniLiveLog" class="font-mono text-[11px] text-ink bg-shell border border-line rounded px-2.5 py-1.5 truncate">
+                                [SIAP] Konsensus 5/5 validator sinkron.
+                            </div>
+                            <!-- Step Quick Selector Buttons (1 - 2 - 3 - 4) -->
+                            <div class="flex items-center justify-between gap-1.5 pt-0.5">
+                                <button onclick="setStep(1)" id="stepBtn-1" class="flex-1 py-1 text-[11px] font-mono rounded border border-ok text-ok bg-elevated">01</button>
+                                <button onclick="setStep(2)" id="stepBtn-2" class="flex-1 py-1 text-[11px] font-mono rounded border border-line text-sub hover:text-ink">02</button>
+                                <button onclick="setStep(3)" id="stepBtn-3" class="flex-1 py-1 text-[11px] font-mono rounded border border-line text-sub hover:text-ink">03</button>
+                                <button onclick="setStep(4)" id="stepBtn-4" class="flex-1 py-1 text-[11px] font-mono rounded border border-line text-sub hover:text-ink">04</button>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- Bottom Tactical Status Footer (Matching "Space + Drag to pan..." bar in Screenshot) -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 px-1 text-[11px] text-muted font-mono">
+                <span>Klik kotak Tahap 01–04 untuk inspeksi detail &middot; Gunakan saklar kanan atas untuk Bahasa Analogi FEB</span>
+                <span>Kriptografi Pasca-Kuantum: zk-STARK (FRI Hash-Based, Tanpa Trusted Setup)</span>
+            </div>
+        </main>
+
+        <!-- ================= VIEW 2: KOMPARASI AUDIT (PORTAL PUBLIK VS BPK & KPK) ================= -->
+        <main id="view-audit" class="hidden flex-1 p-4 lg:p-6 space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-line">
+                <div>
+                    <h2 class="text-base font-bold text-ink">Komparasi Layar Audit: Transparansi Publik vs Investigasi Forensik</h2>
+                    <p class="text-xs text-sub mt-0.5">Menyelesaikan dilema keterbukaan anggaran publik dan perlindungan privasi warga miskin (UU No. 27 Tahun 2022 tentang PDP).</p>
+                </div>
+                <button onclick="switchView('console')" class="px-3 py-1.5 rounded-md bg-elevated border border-line text-xs text-ink hover:bg-line self-start">
+                    &larr; Kembali ke Peta Alur
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <!-- LEFT: PORTAL TRANSPARANSI PUBLIK (ZK-STARK) -->
+                <div class="bg-card border border-line rounded-lg p-5 flex flex-col justify-between space-y-4">
+                    <div class="space-y-4">
+                        <div class="flex items-start justify-between border-b border-line pb-3">
+                            <div>
+                                <div class="font-mono text-[11px] text-ok uppercase tracking-wider">Akses Terbuka &middot; Masyarakat, Jurnalis &amp; Akademisi</div>
+                                <h3 class="text-base font-bold text-ink mt-0.5">Portal Verifikasi Publik zk-STARK</h3>
+                            </div>
+                            <span class="font-mono text-[11px] text-sub">UU PDP: Patuh</span>
+                        </div>
+
+                        <p class="text-xs text-sub leading-relaxed">
+                            Siapa pun dapat menguji bukti matematis penyaluran bansos secara independen tanpa sedikit pun melihat NIK, nama, atau alamat keluarga penerima manfaat.
+                        </p>
+
+                        <div class="bg-shell border border-line rounded-md divide-y divide-line font-mono text-xs">
+                            <div class="p-3 flex justify-between">
+                                <span class="text-muted">ID Transaksi</span>
+                                <span id="pubViewTxId" class="text-ink">TX-BLT-2027-0841</span>
+                            </div>
+                            <div class="p-3 flex justify-between">
+                                <span class="text-muted">Protokol Pembuktian</span>
+                                <span class="text-ink">zk-STARK (FRI Collision-Resistant Hash)</span>
+                            </div>
+                            <div class="p-3 flex justify-between">
+                                <span class="text-muted">Status Kepatuhan Kriteria</span>
+                                <span id="pubViewVerdict" class="text-ok">VALID (Completeness &amp; Soundness Terpenuhi)</span>
+                            </div>
+                            <div class="p-3 flex justify-between">
+                                <span class="text-muted">Identitas NIK &amp; Nama KPM</span>
+                                <span class="text-sub">[TERSEMBUNYI &middot; ZERO-KNOWLEDGE]</span>
+                            </div>
+                            <div class="p-3 flex justify-between">
+                                <span class="text-muted">Koordinat Rumah KPM</span>
+                                <span class="text-sub">[TERSEMBUNYI &middot; ZERO-KNOWLEDGE]</span>
+                            </div>
+                        </div>
+
+                        <div id="zkVerifyOutput" class="bg-elevated border border-line rounded-md p-3 font-mono text-[11px] text-sub">
+                            Klik tombol verifikasi di bawah untuk menjalankan simulasi pemeriksaan bukti matematis zk-STARK di perangkat publik.
+                        </div>
+                    </div>
+
+                    <button onclick="runPublicZkVerify()" class="w-full py-2.5 px-4 rounded-md bg-ok/15 hover:bg-ok/25 border border-ok/50 text-ok text-xs font-semibold transition">
+                        Verifikasi Bukti Matematis zk-STARK Sekarang
+                    </button>
+                </div>
+
+                <!-- RIGHT: RUANG FORENSIK AUDITOR (2-OF-2 MULTI-SIG BPK + KPK) -->
+                <div class="bg-card border border-line rounded-lg p-5 flex flex-col justify-between space-y-4">
+                    <div class="space-y-4">
+                        <div class="flex items-start justify-between border-b border-line pb-3">
+                            <div>
+                                <div class="font-mono text-[11px] text-warn uppercase tracking-wider">Akses Terbatas &middot; Threshold Cryptography 2-of-2</div>
+                                <h3 class="text-base font-bold text-ink mt-0.5">Ruang Forensik Otoritas (BPK &amp; KPK)</h3>
+                            </div>
+                            <span id="auditLockLabel" class="font-mono text-[11px] text-sub">Terkunci</span>
+                        </div>
+
+                        <p class="text-xs text-sub leading-relaxed">
+                            Untuk mencegah penyalahgunaan wewenang sepihak, identitas asli pada transaksi berbendera merah hanya dapat didekripsi apabila <strong>BPK dan KPK mengaktifkan kunci otorisasi secara bersamaan</strong>.
+                        </p>
+
+                        <!-- Two Cryptographic Key Toggles -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div onclick="toggleKey('bpk')" class="p-3 rounded-md bg-shell border border-line cursor-pointer flex items-center justify-between hover:border-sub transition">
+                                <div>
+                                    <div class="text-xs font-semibold text-ink">Kunci Otorisasi BPK</div>
+                                    <div class="font-mono text-[10px] text-muted">Share #1 (Auditor Negara)</div>
+                                </div>
+                                <div id="swKeyBpk" class="tac-switch"></div>
+                            </div>
+                            <div onclick="toggleKey('kpk')" class="p-3 rounded-md bg-shell border border-line cursor-pointer flex items-center justify-between hover:border-sub transition">
+                                <div>
+                                    <div class="text-xs font-semibold text-ink">Kunci Otorisasi KPK</div>
+                                    <div class="font-mono text-[10px] text-muted">Share #2 (Penegak Hukum)</div>
+                                </div>
+                                <div id="swKeyKpk" class="tac-switch"></div>
+                            </div>
+                        </div>
+
+                        <!-- Forensic Output Terminal -->
+                        <div id="forensicTerminal" class="bg-shell border border-line rounded-md p-4 font-mono text-xs space-y-2 min-h-[175px]">
+                            <!-- Rendered dynamically -->
+                        </div>
+                    </div>
+
+                    <div class="text-[11px] text-muted font-mono">
+                        Catatan: Data warga jujur (0 anomali) tetap terenkripsi dan tidak ikut terbuka saat investigasi kasus korupsi dilakukan.
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- ================= VIEW 3: SPESIFIKASI 3 PILAR & SMART CONTRACT ================= -->
+        <main id="view-specs" class="hidden flex-1 p-4 lg:p-6 space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-line">
+                <div>
+                    <h2 class="text-base font-bold text-ink">Spesifikasi Arsitektur Ramping &amp; Logika Smart Contract</h2>
+                    <p class="text-xs text-sub mt-0.5">Rujukan teknis dan analogi terpadu untuk diskusi tim Teknik Informatika, Manajemen, dan Akuntansi.</p>
+                </div>
+                <button onclick="switchView('console')" class="px-3 py-1.5 rounded-md bg-elevated border border-line text-xs text-ink hover:bg-line self-start">
+                    &larr; Kembali ke Peta Alur
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <!-- Live Smart Contract Pseudocode -->
+                <div class="lg:col-span-6 bg-card border border-line rounded-lg p-4 flex flex-col">
+                    <div class="flex items-center justify-between pb-3 mb-3 border-b border-line">
+                        <span class="text-xs font-semibold text-ink">Logika Deterministik Smart Contract (Sorotan Skenario Aktif)</span>
+                        <span class="font-mono text-[11px] text-muted">Bansos_PBM.contract</span>
+                    </div>
+                    <div id="specCodeBlock" class="bg-shell border border-line rounded-md p-3 font-mono text-[11px] space-y-1 overflow-x-auto flex-1">
+                        <!-- Rendered via JS -->
+                    </div>
+                </div>
+
+                <!-- zk-STARK vs zk-SNARK & 4-Layer Oracle Security Matrix -->
+                <div class="lg:col-span-6 space-y-5">
+                    <div class="bg-card border border-line rounded-lg p-4">
+                        <h3 class="text-xs font-semibold text-ink uppercase tracking-wider font-mono mb-3">Matriks Pemilihan Kriptografi: zk-STARK vs zk-SNARK</h3>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-xs border-collapse">
+                                <thead>
+                                    <tr class="border-b border-line text-muted font-mono text-[11px]">
+                                        <th class="py-2 pr-3">Parameter</th>
+                                        <th class="py-2 px-3">zk-SNARK (Lama)</th>
+                                        <th class="py-2 pl-3 text-ok">zk-STARK (Pilihan Sistem)</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-line text-sub">
+                                    <tr>
+                                        <td class="py-2.5 pr-3 text-ink font-medium">Trusted Setup</td>
+                                        <td class="py-2.5 px-3">Wajib (risiko kunci awal bocor/kolusi)</td>
+                                        <td class="py-2.5 pl-3 text-ink">100% Transparan (tanpa kunci rahasia awal)</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2.5 pr-3 text-ink font-medium">Dasar Matematika</td>
+                                        <td class="py-2.5 px-3">Kurva Eliptik</td>
+                                        <td class="py-2.5 pl-3 text-ink">Fungsi Hash Tahan Tabrakan + FRI</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2.5 pr-3 text-ink font-medium">Komputer Kuantum</td>
+                                        <td class="py-2.5 px-3 text-err">Rentan Algoritma Shor</td>
+                                        <td class="py-2.5 pl-3 text-ok font-medium">Tahan Kuantum (Post-Quantum Secure)</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="bg-card border border-line rounded-lg p-4 space-y-2.5">
+                        <h3 class="text-xs font-semibold text-ink uppercase tracking-wider font-mono">4 Lapis Pertahanan Siber Multi-Source API Oracle</h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                            <div class="p-2.5 bg-shell border border-line rounded">
+                                <div class="font-semibold text-ink">01 &middot; Strict Schema Validation</div>
+                                <div class="text-sub text-[11px] mt-0.5">Menolak paket data di luar format baku untuk mencegah injeksi kode ke Smart Contract.</div>
+                            </div>
+                            <div class="p-2.5 bg-shell border border-line rounded">
+                                <div class="font-semibold text-ink">02 &middot; mTLS &amp; Segel Digital</div>
+                                <div class="text-sub text-[11px] mt-0.5">Jalur privat antar-kementerian dengan verifikasi tanda tangan kriptografi resmi.</div>
+                            </div>
+                            <div class="p-2.5 bg-shell border border-line rounded">
+                                <div class="font-semibold text-ink">03 &middot; Hardware TEE Enclave</div>
+                                <div class="text-sub text-[11px] mt-0.5">Pemrosesan terisolasi di level CPU sehingga admin server dalam pun tidak bisa memodifikasi data.</div>
+                            </div>
+                            <div class="p-2.5 bg-shell border border-line rounded">
+                                <div class="font-semibold text-ink">04 &middot; Sanity Check &amp; Breaker</div>
+                                <div class="text-sub text-[11px] mt-0.5">Otomatis membekukan pencairan detik itu juga jika terdeteksi anomali aset atau lonjakan klaim.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+    </div>
+
+    <!-- ================= CLEAN MODAL GUIDE (NO ALERT()) ================= -->
+    <div id="guideModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+        <div class="bg-card border border-line rounded-lg max-w-lg w-full p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-line pb-3">
+                <h3 class="text-sm font-bold text-ink">Panduan Cepat Penggunaan Konsol Simulasi</h3>
+                <button onclick="toggleGuideModal()" class="text-sub hover:text-ink text-sm font-mono">&times;</button>
+            </div>
+            <div class="space-y-2.5 text-xs text-sub leading-relaxed">
+                <p><strong class="text-ink">1. Uji 4 Skenario Nyata:</strong> Pilih tab <span class="font-mono text-ink">01</span> s.d. <span class="font-mono text-ink">04</span> di bagian atas untuk membandingkan alur warga jujur (BLT Unbanked &amp; Voucher Warung UMKM) dengan pencegahan korupsi otomatis.</p>
+                <p><strong class="text-ink">2. Saklar Bahasa Analogi (Non-IT / FEB):</strong> Aktifkan saklar di kanan atas untuk menerjemahkan istilah teknis Informatika menjadi perumpamaan sederhana saat presentasi dengan rekan Manajemen/Akuntansi.</p>
+                <p><strong class="text-ink">3. Simulasi Kasir Warung &amp; Kunci BPK+KPK:</strong> Pada skenario <span class="font-mono text-ink">02</span>, coba centang item <em>Rokok</em> untuk melihat penolakan otomatis. Pada menu <em>Portal Publik vs BPK/KPK</em>, nyalakan kedua kunci otorisasi untuk mendekripsi bukti forensik.</p>
+            </div>
+            <div class="pt-2 flex justify-end">
+                <button onclick="toggleGuideModal()" class="px-4 py-1.5 rounded bg-ink text-shell text-xs font-semibold">Tutup Panduan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= APPLICATION LOGIC ================= -->
+    <script>
+        const state = {
+            view: 'console',       // 'console' | 'audit' | 'specs'
+            scenario: 'A',         // 'A' | 'B' | 'C' | 'D'
+            step: 1,               // 1..4
+            analogy: false,        // false = Teknis, true = Analogi FEB
+            showHashes: true,
+            autoTimer: null,
+            keyBpk: false,
+            keyKpk: false,
+            cart: { beras: true, telur: true, minyak: true, rokok: false }
+        };
+
+        const codeLines = [
+            { n: 1,  t: "CONTRACT Programmable_Social_Ledger_v1 {" },
+            { n: 2,  t: "  // Tahap 01: Konsensus BFT 5 Lembaga & Kunci Loker Pagu" },
+            { n: 3,  t: "  REQUIRE( BFT_Quorum(Kemenkeu, Kemensos, BI, BPK, KPK) >= 4 );" },
+            { n: 4,  t: "  EARMARK_LOCK( Loker_BLT_Tunai, Loker_Voucher_Sembako );" },
+            { n: 5,  t: "  // Tahap 02: Cek Silang Multi-Source API Oracle (mTLS + TEE)" },
+            { n: 6,  t: "  v_nik   = Oracle.Dukcapil(nik_aktif && !meninggal);" },
+            { n: 7,  t: "  v_desil = Oracle.DTKS_Desa(desil <= 3);" },
+            { n: 8,  t: "  v_aset  = Oracle.PLN_Samsat(daya_va <= 900 && mobil_roda4 == 0);" },
+            { n: 9,  t: "  // Tahap 03: Eksekusi Purpose-Bound Money Tanpa Perantara" },
+            { n: 10, t: "  IF (v_nik && v_desil && v_aset && Keranjang_Hanya_Pangan_Pokok) {" },
+            { n: 11, t: "    SETTLE_100_PERCENT( target: KPM_atau_Rekening_Warung_UMKM );" },
+            { n: 12, t: "    PUBLISH_ZK_STARK_PROOF( portal_publik, expose_nik: FALSE );" },
+            { n: 13, t: "  } ELSE {" },
+            { n: 14, t: "    TRIP_CIRCUIT_BREAKER(); // Bekukan dana sebelum keluar kas negara" },
+            { n: 15, t: "    DISPATCH_FORENSIC_ALERT( BPK, KPK, threshold_key: 2_OF_2 );" },
+            { n: 16, t: "  }" },
+            { n: 17, t: "}" }
+        ];
+
+        function isCartInvalid() {
+            const anyFood = state.cart.beras || state.cart.telur || state.cart.minyak;
+            return state.scenario === 'B' && (state.cart.rokok || !anyFood);
+        }
+
+        function isCurrentScenarioAnomalous() {
+            return state.scenario === 'C' || state.scenario === 'D' || isCartInvalid();
+        }
+
+        function switchView(viewName) {
+            state.view = viewName;
+            ['console', 'audit', 'specs'].forEach(v => {
+                document.getElementById(`view-${v}`).classList.toggle('hidden', v !== viewName);
+                const railBtn = document.getElementById(`rail-${v}`);
+                if (v === viewName) {
+                    railBtn.className = "w-9 h-9 rounded-full flex items-center justify-center transition bg-ink text-shell";
+                } else {
+                    railBtn.className = "w-9 h-9 rounded-full flex items-center justify-center transition text-sub hover:text-ink hover:bg-elevated";
+                }
+                const subBtn = document.getElementById(`subnav-${v}`);
+                if (subBtn) {
+                    subBtn.className = v === viewName
+                        ? "text-ink font-semibold underline underline-offset-4 decoration-ok"
+                        : "hover:text-ink transition";
+                }
+            });
+            renderAll();
+        }
+
+        function selectScenario(code) {
+            stopAutoPlay();
+            state.scenario = code;
+            state.step = code === 'D' ? 1 : (code === 'C' ? 2 : 1);
+
+            if (code === 'B') {
+                state.cart = { beras: true, telur: true, minyak: true, rokok: false };
+                document.getElementById('cbBeras').checked = true;
+                document.getElementById('cbTelur').checked = true;
+                document.getElementById('cbMinyak').checked = true;
+                document.getElementById('cbRokok').checked = false;
+            }
+
+            ['A', 'B', 'C', 'D'].forEach(id => {
+                const btn = document.getElementById(`scenTab-${id}`);
+                const numSpan = btn.querySelector('span:first-child');
+                if (id === code) {
+                    const isErr = (id === 'C' || id === 'D');
+                    btn.className = `scen-tab px-3 py-1.5 rounded text-xs font-medium transition flex items-center gap-2 bg-elevated text-ink border ${isErr ? 'border-warn/60' : 'border-line'}`;
+                    numSpan.className = `font-mono text-[11px] ${isErr ? 'text-warn' : 'text-ok'}`;
+                } else {
+                    btn.className = "scen-tab px-3 py-1.5 rounded text-xs font-medium transition flex items-center gap-2 text-sub hover:text-ink border border-transparent";
+                    numSpan.className = "font-mono text-[11px] text-muted";
+                }
+            });
+
+            updateLiveLog(`Skenario 0${code === 'A' ? 1 : code === 'B' ? 2 : code === 'C' ? 3 : 4} dimuat.`);
+            renderAll();
+        }
+
+        function setStep(n) {
+            state.step = n;
+            updateLiveLog(`Inspeksi berpindah ke Tahap 0${n}.`);
+            renderAll();
+        }
+
+        function stepForward() {
+            state.step = state.step < 4 ? state.step + 1 : 1;
+            updateLiveLog(`Eksekusi maju ke Tahap 0${state.step}.`);
+            renderAll();
+        }
+
+        function resetSimulation() {
+            stopAutoPlay();
+            state.step = 1;
+            state.keyBpk = false;
+            state.keyKpk = false;
+            updateLiveLog("Simulasi di-reset ke Tahap 01.");
+            renderAll();
+        }
+
+        function toggleAutoPlay() {
+            if (state.autoTimer) {
+                stopAutoPlay();
+                return;
+            }
+            document.getElementById('txtAutoPlay').textContent = "Jeda Simulasi";
+            document.getElementById('iconPlaySvg').innerHTML = '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
+            state.autoTimer = setInterval(() => {
+                if (state.step < 4) {
+                    state.step++;
+                    updateLiveLog(`Otomatis mengeksekusi Tahap 0${state.step}...`);
+                    renderAll();
+                } else {
+                    stopAutoPlay();
+                    updateLiveLog("Rangkaian 4 tahap selesai dieksekusi.");
+                }
+            }, 2000);
+        }
+
+        function stopAutoPlay() {
+            if (state.autoTimer) {
+                clearInterval(state.autoTimer);
+                state.autoTimer = null;
+            }
+            document.getElementById('txtAutoPlay').textContent = "Putar Otomatis";
+            document.getElementById('iconPlaySvg').innerHTML = '<polygon points="6 4 20 12 6 20 6 4"></polygon>';
+        }
+
+        function toggleAnalogyMode() {
+            state.analogy = !state.analogy;
+            document.getElementById('swAnalogy').classList.toggle('on', state.analogy);
+            updateLiveLog(state.analogy ? "Bahasa Analogi Sederhana (FEB/Non-IT) diaktifkan." : "Bahasa Teknis Informatika diaktifkan.");
+            renderAll();
+        }
+
+        function toggleHashOverlay() {
+            state.showHashes = !state.showHashes;
+            document.getElementById('swHash').classList.toggle('on', state.showHashes);
+            document.querySelectorAll('.hash-overlay').forEach(el => {
+                el.classList.toggle('hidden', !state.showHashes);
+            });
+        }
+
+        function onCartChange() {
+            state.cart.beras = document.getElementById('cbBeras').checked;
+            state.cart.telur = document.getElementById('cbTelur').checked;
+            state.cart.minyak = document.getElementById('cbMinyak').checked;
+            state.cart.rokok = document.getElementById('cbRokok').checked;
+            state.step = 3;
+            updateLiveLog(state.cart.rokok
+                ? "PELANGGARAN PBM: Item non-pangan (Rokok) ditolak Smart Contract!"
+                : "Keranjang Warung UMKM valid: 100% komoditas pangan pokok.");
+            renderAll();
+        }
+
+        function handleQuickFilter(q) {
+            const val = q.trim().toLowerCase();
+            if (!val) return;
+            if (val.includes('blt') || val.includes('tunai') || val.includes('unbanked')) selectScenario('A');
+            else if (val.includes('umkm') || val.includes('sembako') || val.includes('warung') || val.includes('rokok')) selectScenario('B');
+            else if (val.includes('inclusion') || val.includes('mobil') || val.includes('pln')) selectScenario('C');
+            else if (val.includes('server') || val.includes('admin') || val.includes('bft')) selectScenario('D');
+        }
+
+        function updateLiveLog(msg) {
+            const t = new Date().toTimeString().split(' ')[0];
+            const el = document.getElementById('miniLiveLog');
+            if (el) el.textContent = `[${t}] ${msg}`;
+        }
+
+        function toggleGuideModal() {
+            document.getElementById('guideModal').classList.toggle('hidden');
+        }
+
+        // ================= RENDER FUNCTIONS =================
+        function renderAll() {
+            renderTopTelemetry();
+            renderInspectorCard();
+            renderTopologyNodes();
+            renderBottomDrawer();
+            renderAuditComparison();
+            renderSpecsView();
+        }
+
+        function renderTopTelemetry() {
+            const anom = isCurrentScenarioAnomalous();
+            document.getElementById('telValidator').textContent = state.scenario === 'D' ? '4/5 (1 Ditolak)' : '5/5';
+            document.getElementById('telValidator').className = state.scenario === 'D' ? 'font-mono text-warn tabular' : 'font-mono text-ink tabular';
+
+            document.getElementById('telOracle').textContent = state.scenario === 'C' ? '2/4 Gagal' : '4/4';
+            document.getElementById('telOracle').className = state.scenario === 'C' ? 'font-mono text-err tabular' : 'font-mono text-ink tabular';
+
+            document.getElementById('telStark').textContent = anom ? 'Transaksi Diblokir' : '100% Sah';
+            document.getElementById('telStark').className = anom ? 'font-mono text-warn tabular' : 'font-mono text-ok tabular';
+
+            const dot = document.getElementById('telBreakerDot');
+            const txt = document.getElementById('telBreakerText');
+            if (anom) {
+                dot.className = "w-1.5 h-1.5 rounded-full bg-err animate-ping";
+                txt.textContent = "AKTIF MENGUNCI";
+                txt.className = "font-mono text-err";
+            } else {
+                dot.className = "w-1.5 h-1.5 rounded-full bg-ok";
+                txt.textContent = "Siaga Normal";
+                txt.className = "font-mono text-ink";
+            }
+        }
+
+        function renderInspectorCard() {
+            const anom = isCurrentScenarioAnomalous();
+            const cartTotal = (state.cart.beras ? 75000 : 0) + (state.cart.telur ? 58000 : 0) + (state.cart.minyak ? 34000 : 0);
+
+            // Header Info
+            const meta = {
+                A: { id: 'TX-BLT-2027-0841', sub: 'KPM Desil 1 · NIK 3201••••••••0042 · Agen BUMDes', route: 'Kas Negara → Agen Pos/BUMDes' },
+                B: { id: 'TX-PBM-2027-1194', sub: 'KPM Desil 2 · Warung UMKM #082 · Voucher Pangan', route: 'Kas Negara → Rekening Warung UMKM' },
+                C: { id: 'TX-ERR-2027-0409', sub: 'Klaim Desil 2 · NIK 3201••••••••8819 · Titipan Oknum', route: 'Kas Negara ✕ Diblokir Circuit Breaker' },
+                D: { id: 'TX-BFT-2027-9901', sub: 'Node_01 · Percobaan Ubah Pagu Tanpa Konsensus', route: 'Node_01 ✕ Ditolak 4 Validator BFT' }
+            }[state.scenario];
+
+            document.getElementById('inspTxId').textContent = meta.id;
+            document.getElementById('inspSubtitle').textContent = meta.sub;
+            document.getElementById('inspRouteLabel').textContent = meta.route;
+
+            // Plain Status Dot + Text (NO ROUNDED BACKGROUND PILL)
+            const sDot = document.getElementById('inspStatusDot');
+            const sTxt = document.getElementById('inspStatusText');
+            if (anom) {
+                sDot.className = "w-1.5 h-1.5 rounded-full bg-err";
+                sTxt.className = "text-err font-medium";
+                sTxt.textContent = "DIBEKUKAN";
+            } else {
+                sDot.className = "w-1.5 h-1.5 rounded-full bg-ok";
+                sTxt.className = "text-ok font-medium";
+                sTxt.textContent = "TERVERIFIKASI";
+            }
+
+            // Progress Bar
+            const pct = state.step * 25;
+            document.getElementById('inspStepLabel').textContent = `Tahap ${state.step}/4`;
+            document.getElementById('inspPctLabel').textContent = `${pct}%`;
+            const pBar = document.getElementById('inspProgressBar');
+            pBar.style.width = `${pct}%`;
+            pBar.className = `h-full transition-all duration-300 ${anom ? 'bg-err' : (state.step === 4 ? 'bg-ok' : 'bg-warn')}`;
+
+            const stepSummaries = [
+                "Mengunci alokasi DIPA pada loker Smart Contract",
+                "Memeriksa silang Dukcapil, DTKS, PLN, & Samsat",
+                "Mengeksekusi pencairan langsung tanpa perantara",
+                "Menerbitkan bukti zk-STARK ke Portal Audit Publik"
+            ];
+            document.getElementById('inspStageDesc').textContent = stepSummaries[state.step - 1];
+
+            // Gauge 1: Oracle Dial
+            const arc = document.getElementById('oracleArcPath');
+            const needle = document.getElementById('oracleNeedle');
+            const oVal = document.getElementById('gaugeOracleValue');
+            const oTag = document.getElementById('gaugeOracleTag');
+
+            if (state.scenario === 'C') {
+                // 50% failed (PLN & Samsat failed)
+                arc.setAttribute('stroke', '#ef4444');
+                arc.setAttribute('stroke-dashoffset', '72');
+                needle.style.transform = 'rotate(0deg)';
+                oVal.textContent = '50%';
+                oTag.textContent = '2/4 Gagal';
+                oTag.className = 'font-mono text-err';
+            } else if (state.scenario === 'D') {
+                arc.setAttribute('stroke', '#f59e0b');
+                arc.setAttribute('stroke-dashoffset', '115');
+                needle.style.transform = 'rotate(-55deg)';
+                oVal.textContent = 'DITOLAK';
+                oTag.textContent = 'BFT Gagal';
+                oTag.className = 'font-mono text-warn';
+            } else {
+                arc.setAttribute('stroke', '#3ecf8e');
+                arc.setAttribute('stroke-dashoffset', '0');
+                needle.style.transform = 'rotate(88deg)';
+                oVal.textContent = '100%';
+                oTag.textContent = '4/4 Sah';
+                oTag.className = 'font-mono text-ok';
+            }
+
+            // Gauge 2: Fund Integrity Tank
+            const fill = document.getElementById('fundFillLevel');
+            const fNom = document.getElementById('gaugeFundNominal');
+            const fCut = document.getElementById('gaugeFundCut');
+            const fTag = document.getElementById('gaugeFundTag');
+
+            if (anom) {
+                fill.style.height = '14%';
+                fill.className = "absolute bottom-0 left-0 right-0 bg-err/25 border-t border-err transition-all duration-500";
+                fNom.textContent = 'Rp0 Cair';
+                fCut.textContent = 'Kas Negara Utuh';
+                fTag.textContent = 'Dikunci';
+                fTag.className = 'font-mono text-err';
+            } else if (state.scenario === 'B') {
+                fill.style.height = '82%';
+                fill.className = "absolute bottom-0 left-0 right-0 bg-ok/20 border-t border-ok transition-all duration-500";
+                fNom.textContent = `Rp${(cartTotal / 1000).toFixed(0)}rb`;
+                fCut.textContent = 'Langsung UMKM';
+                fTag.textContent = 'Utuh 100%';
+                fTag.className = 'font-mono text-ok';
+            } else {
+                fill.style.height = '82%';
+                fill.className = "absolute bottom-0 left-0 right-0 bg-ok/20 border-t border-ok transition-all duration-500";
+                fNom.textContent = 'Rp600rb';
+                fCut.textContent = 'Pungli: Rp0';
+                fTag.textContent = 'Utuh 100%';
+                fTag.className = 'font-mono text-ok';
+            }
+
+            // Conditional Boxes
+            document.getElementById('warungSimulatorBox').classList.toggle('hidden', state.scenario !== 'B');
+            document.getElementById('anomalyActionBox').classList.toggle('hidden', !anom);
+
+            if (state.scenario === 'B') {
+                const rTxt = document.getElementById('warungRuleText');
+                rTxt.textContent = isCartInvalid() ? 'DITOLAK: Non-Pangan' : 'PBM: Pangan Sah';
+                rTxt.className = `font-mono text-[11px] ${isCartInvalid() ? 'text-err' : 'text-ok'}`;
+            }
+
+            // Bottom Notice Strip inside Card
+            const nBar = document.getElementById('inspNoticeBar');
+            const nTxt = document.getElementById('inspNoticeText');
+            const nIco = document.getElementById('inspNoticeIcon');
+
+            if (state.scenario === 'C') {
+                nBar.className = "mt-4 px-3 py-2.5 rounded-md border border-err/40 bg-err/10 flex items-start gap-2.5 text-xs";
+                nIco.className = "w-4 h-4 text-err shrink-0 mt-0.5";
+                nTxt.textContent = "Peringatan Korupsi: NIK memiliki daya PLN 2.200 VA & aset mobil. Pencairan dibekukan otomatis; notifikasi dikirim ke BPK & KPK.";
+            } else if (state.scenario === 'D') {
+                nBar.className = "mt-4 px-3 py-2.5 rounded-md border border-warn/40 bg-warn/10 flex items-start gap-2.5 text-xs";
+                nIco.className = "w-4 h-4 text-warn shrink-0 mt-0.5";
+                nTxt.textContent = "Sabotase Ditolak: Perubahan sepihak pada Node_01 gagal mencapai konsensus BFT 4/5 lembaga. World State kas negara aman.";
+            } else if (isCartInvalid()) {
+                nBar.className = "mt-4 px-3 py-2.5 rounded-md border border-err/40 bg-err/10 flex items-start gap-2.5 text-xs";
+                nIco.className = "w-4 h-4 text-err shrink-0 mt-0.5";
+                nTxt.textContent = "Pelanggaran Voucher PBM: Smart Contract menolak pembayaran karena keranjang memuat komoditas terlarang (Rokok) atau kosong.";
+            } else {
+                nBar.className = "mt-4 px-3 py-2.5 rounded-md border border-ok/30 bg-ok/10 flex items-start gap-2.5 text-xs";
+                nIco.className = "w-4 h-4 text-ok shrink-0 mt-0.5";
+                nTxt.textContent = "Transaksi bersih: Dana tersalur 100% tanpa potongan & bukti matematis zk-STARK tayang di Portal Publik tanpa ekspos NIK.";
+            }
+        }
+
+        function renderTopologyNodes() {
+            const anom = isCurrentScenarioAnomalous();
+            const cartTotal = (state.cart.beras ? 75000 : 0) + (state.cart.telur ? 58000 : 0) + (state.cart.minyak ? 34000 : 0);
+
+            document.getElementById('canvasModeLabel').textContent = state.analogy
+                ? "Mode Analogi FEB Aktif: Brankas Bersama 5 Lembaga → Kurir Cek Fakta → Mesin Vending Pencairan → Lampu Hijau Audit."
+                : "Mode Teknis Aktif: Konsensus BFT Permissioned Ledger → mTLS/TEE API Oracle → Purpose-Bound Money → Sirkuit zk-STARK.";
+
+            // Radial BFT Ring update
+            document.getElementById('ringNode-0').setAttribute('fill', state.scenario === 'D' ? '#ef4444' : '#3ecf8e');
+            document.getElementById('ringQuorumText').textContent = state.scenario === 'D' ? '4/5' : '5/5';
+            document.getElementById('ringStatusSub').textContent = state.scenario === 'D' ? '1 Node Ditolak' : 'Kuorum ≥ 2/3 Sah';
+            document.getElementById('ringStatusSub').className = state.scenario === 'D' ? 'text-warn font-mono text-[10px]' : 'text-ok font-mono text-[10px]';
+
+            // Titles Analogy vs Technical
+            document.getElementById('node1Title').textContent = state.analogy ? "Brankas Kas Bersama" : "Alokasi & Kunci Dana";
+            document.getElementById('node2Title').textContent = state.analogy ? "Kurir Cek Silang 4 Saksi" : "Validasi Multi-Sumber";
+            document.getElementById('node3Title').textContent = state.analogy ? "Mesin Vending Pencairan" : "Eksekusi Tanpa Perantara";
+            document.getElementById('node4Title').textContent = state.analogy ? "Lampu Hijau Tanpa Buka KTP" : "Audit zk-STARK & Privasi";
+
+            document.getElementById('node1Locker').textContent = state.scenario === 'B' ? 'LOKER_SEMBAKO_PBM' : 'LOKER_BLT_TUNAI';
+            document.getElementById('node1Bft').textContent = state.scenario === 'D' ? '4/5 Menolak Manipulasi' : '5/5 Setuju';
+            document.getElementById('node1Bft').className = state.scenario === 'D' ? 'font-mono text-warn' : 'font-mono text-ok';
+
+            // Node 2 Oracle Checklist
+            const cFail = state.scenario === 'C';
+            const dFail = state.scenario === 'D';
+            document.getElementById('node2Checks').innerHTML = `
+                <div class="flex justify-between"><span class="text-muted">Dukcapil:</span><span class="${dFail ? 'text-muted' : 'text-ok'}">${dFail ? 'Dibatalkan' : 'NIK Aktif ✓'}</span></div>
+                <div class="flex justify-between"><span class="text-muted">DTKS+Desa:</span><span class="${dFail ? 'text-muted' : 'text-ok'}">${cFail ? 'Klaim Desil 2' : (dFail ? 'Dibatalkan' : 'Desil 1-2 ✓')}</span></div>
+                <div class="flex justify-between"><span class="text-muted">PLN Daya:</span><span class="${cFail ? 'text-err font-semibold' : (dFail ? 'text-muted' : 'text-ok')}">${cFail ? '2.200 VA ✕' : (dFail ? '-' : '450 VA ✓')}</span></div>
+                <div class="flex justify-between"><span class="text-muted">Samsat:</span><span class="${cFail ? 'text-err font-semibold' : (dFail ? 'text-muted' : 'text-ok')}">${cFail ? '1 Mobil ✕' : (dFail ? '-' : '0 Mobil ✓')}</span></div>
+            `;
+
+            // Node 3 Details
+            const n3 = document.getElementById('node3Details');
+            if (state.scenario === 'A') {
+                n3.innerHTML = `
+                    <div class="flex justify-between"><span class="text-muted">Metode:</span><span class="font-mono text-ink">e-KTP + Biometrik</span></div>
+                    <div class="flex justify-between"><span class="text-muted">Diterima KPM:</span><span class="font-mono text-ok">Rp600.000 (100%)</span></div>
+                    <div class="flex justify-between"><span class="text-muted">Reimburse Agen:</span><span class="font-mono text-ink">Otomatis Instan</span></div>
+                `;
+            } else if (state.scenario === 'B') {
+                n3.innerHTML = isCartInvalid() ? `
+                    <div class="flex justify-between"><span class="text-muted">Filter PBM:</span><span class="font-mono text-err">DITOLAK OTOMATIS</span></div>
+                    <div class="flex justify-between"><span class="text-muted">Sebab:</span><span class="font-mono text-err">Item Non-Pangan</span></div>
+                    <div class="flex justify-between"><span class="text-muted">Dana Keluar:</span><span class="font-mono text-ink">Rp0</span></div>
+                ` : `
+                    <div class="flex justify-between"><span class="text-muted">Mitra Lokal:</span><span class="font-mono text-ink">Warung UMKM #082</span></div>
+                    <div class="flex justify-between"><span class="text-muted">Nilai Cair:</span><span class="font-mono text-ok">Rp${cartTotal.toLocaleString('id-ID')}</span></div>
+                    <div class="flex justify-between"><span class="text-muted">Vendor Pusat:</span><span class="font-mono text-ink">Dipangkas (0)</span></div>
+                `;
+            } else {
+                n3.innerHTML = `
+                    <div class="flex justify-between"><span class="text-muted">Circuit Breaker:</span><span class="font-mono text-err">AKTIF MENGUNCI</span></div>
+                    <div class="flex justify-between"><span class="text-muted">Dana Cair:</span><span class="font-mono text-ink">Rp0 (Aman)</span></div>
+                    <div class="flex justify-between"><span class="text-muted">Kerugian Negara:</span><span class="font-mono text-ok">Rp0</span></div>
+                `;
+            }
+
+            // Node 4 Details
+            document.getElementById('node4Details').innerHTML = anom ? `
+                <div class="flex justify-between"><span class="text-muted">Portal Publik:</span><span class="font-mono text-warn">Blokir Tercatat</span></div>
+                <div class="flex justify-between"><span class="text-muted">Alert BPK/KPK:</span><span class="font-mono text-err">TERKIRIM INSTAN</span></div>
+                <div class="flex justify-between"><span class="text-muted">Viewing Key:</span><span class="font-mono text-warn">Siap 2-of-2</span></div>
+            ` : `
+                <div class="flex justify-between"><span class="text-muted">Bukti Publik:</span><span class="font-mono text-ok">VALID (zk-STARK)</span></div>
+                <div class="flex justify-between"><span class="text-muted">Privasi NIK:</span><span class="font-mono text-ink">100% Terlindungi</span></div>
+                <div class="flex justify-between"><span class="text-muted">Tahan Kuantum:</span><span class="font-mono text-ok">FRI Hash-Based</span></div>
+            `;
+            document.getElementById('node4ProofHash').textContent = anom
+                ? "ALERT_HASH · 0xe31c...882a (BPK+KPK)"
+                : "STARK_FRI · 0x9f8a...c41e (VALID)";
+            document.getElementById('node4ProofHash').className = `hash-overlay mt-3 pt-2 border-t border-line/60 font-mono text-[10px] truncate ${anom ? 'text-warn' : 'text-ok'} ${state.showHashes ? '' : 'hidden'}`;
+
+            // Border & State Highlighting across 1..4
+            for (let i = 1; i <= 4; i++) {
+                const box = document.getElementById(`topoNode-${i}`);
+                const stTxt = document.getElementById(`node${i}State`);
+                const sBtn = document.getElementById(`stepBtn-${i}`);
+
+                const isFaultStep =
+                    (state.scenario === 'D' && i === 1) ||
+                    (state.scenario === 'C' && (i === 2 || i === 3)) ||
+                    (isCartInvalid() && i === 3);
+
+                if (i === state.step) {
+                    box.className = `topo-node node-selected cursor-pointer bg-card border-2 ${isFaultStep ? 'border-err' : 'border-ok'} rounded-md p-3.5 flex flex-col justify-between`;
+                    stTxt.className = isFaultStep ? 'text-err font-semibold' : 'text-ok font-semibold';
+                    stTxt.innerHTML = isFaultStep ? '&bull; DIBLOKIR' : '&bull; AKTIF';
+                    sBtn.className = `flex-1 py-1 text-[11px] font-mono rounded border ${isFaultStep ? 'border-err text-err' : 'border-ok text-ok'} bg-elevated font-bold`;
+                } else if (i < state.step) {
+                    box.className = `topo-node cursor-pointer bg-card/90 border ${isFaultStep ? 'border-err/50' : 'border-line'} rounded-md p-3.5 flex flex-col justify-between`;
+                    stTxt.className = isFaultStep ? 'text-err' : 'text-sub';
+                    stTxt.innerHTML = isFaultStep ? '&bull; ANOMALI' : '&bull; SELESAI';
+                    sBtn.className = "flex-1 py-1 text-[11px] font-mono rounded border border-line text-ink bg-shell";
+                } else {
+                    box.className = "topo-node cursor-pointer bg-card/70 border border-line rounded-md p-3.5 flex flex-col justify-between opacity-80";
+                    stTxt.className = "text-muted";
+                    stTxt.innerHTML = "&bull; MENUNGGU";
+                    sBtn.className = "flex-1 py-1 text-[11px] font-mono rounded border border-line text-muted hover:text-ink";
+                }
+            }
+        }
+
+        function renderBottomDrawer() {
+            const tag = document.getElementById('drawerStageTag');
+            const head = document.getElementById('drawerStageHeading');
+            const body = document.getElementById('drawerStageBody');
+
+            tag.textContent = `INSPEKSI TAHAP 0${state.step}`;
+
+            const copy = {
+                1: {
+                    h: state.analogy ? "Buku Kas Brankas Bersama 5 Lembaga" : "Konsensus BFT Permissioned Blockchain & Penguncian Loker Pagu",
+                    b: state.scenario === 'D'
+                        ? (state.analogy
+                            ? "Oknum admin di satu server mencoba mengubah angka pagu secara sepihak. Karena salinan buku kas di 4 lembaga lain (Kemensos, BI, BPK, KPK) memiliki segel berbeda, perubahan itu otomatis ditolak!"
+                            : "Manipulasi database lokal pada Node_01 menghasilkan mismatch Merkle root hash. Protokol konsensus Byzantine Fault Tolerance (4/5 validator jujur) langsung menolak transaksi ilegal.")
+                        : (state.analogy
+                            ? "Anggaran bansos yang disahkan langsung dikunci ke dalam loker khusus BLT dan loker Sembako. Tidak ada pejabat atau admin yang punya tombol hapus/edit sepihak."
+                            : "Alokasi DIPA dicatat secara append-only pada Permissioned Blockchain oleh 5 validator independen, memisahkan Transaction Log permanen dari World State berkecepatan tinggi.")
+                },
+                2: {
+                    h: state.analogy ? "Kurir Resmi Mengecek 4 Saksi Data Sekaligus" : "Verifikasi Silang Multi-Source API Oracle (mTLS + Hardware TEE)",
+                    b: state.scenario === 'C'
+                        ? (state.analogy
+                            ? "Kurir Oracle mendeteksi kebohongan data: penerima yang dititipkan oknum ternyata tercatat berlangganan listrik 2.200 VA di PLN dan memiliki mobil di Samsat!"
+                            : "Query paralel API Oracle di dalam enklave Hardware TEE menemukan pelanggaran ambang kelayakan (daya PLN >900 VA & aset roda empat >0), memicu sinyal penolakan pre-execution.")
+                        : (state.analogy
+                            ? "RT/RW tetap mendata warga miskin baru agar tidak ada yang terlewat (anti-exclusion error), lalu Kurir Oracle mengecek otomatis ke Dukcapil, DTKS, PLN, dan Samsat."
+                            : "API Oracle memvalidasi keabsahan NIK Dukcapil, desil DTKS, konsumsi listrik PLN <=900 VA, dan ketiadaan mobil di Samsat melalui koneksi mTLS bertanda tangan kriptografi.")
+                },
+                3: {
+                    h: state.analogy ? "Pencairan Utuh 100% Tanpa Perantara Pemotong Dana" : "Settlement Otomatis Purpose-Bound Money (BLT Unbanked & UMKM)",
+                    b: isCurrentScenarioAnomalous()
+                        ? (state.analogy
+                            ? "Sekring pengaman otomatis (Circuit Breaker) memutus aliran dana detik itu juga! Uang negara tetap terkunci utuh di kas negara sebelum sempat berpindah tangan."
+                            : "Smart Contract mengeksekusi fungsi Circuit Breaker: otorisasi settlement dibatalkan secara atomik sehingga kerugian keuangan negara bernilai Rp0.")
+                        : (state.scenario === 'B'
+                            ? (state.analogy
+                                ? "Warga menukar Voucher Sembako di warung kelontong tetangga. Karena isinya murni pangan pokok, uang negara langsung masuk ke rekening pemilik warung UMKM!"
+                                : "Purpose-Bound Voucher memvalidasi kode komoditas pangan pokok dan mengeksekusi pembayaran langsung dari kas negara ke rekening merchant UMKM lokal.")
+                            : (state.analogy
+                                ? "Warga miskin tanpa rekening bank cukup menempelkan e-KTP & sidik jari di Kantor Pos/BUMDes. Uang tunai diterima Rp600.000 utuh dan saldo agen langsung diganti otomatis."
+                                : "Otentikasi biometrik e-KTP di terminal agen memicu pencairan tunai 100% tanpa potongan disertai auto-reimbursement instan melalui integrasi SPAN/CBDC."))
+                },
+                4: {
+                    h: state.analogy ? "Rakyat Mengaudit Tanpa Membuka KTP Warga Miskin" : "Zero-Knowledge Public Auditing (zk-STARK) & Auditor Viewing Key",
+                    b: isCurrentScenarioAnomalous()
+                        ? (state.analogy
+                            ? "Percobaan kecurangan langsung membunyikan alarm di layar BPK dan KPK! Kedua lembaga dapat menggabungkan kunci mereka untuk membuka identitas pelaku."
+                            : "Sistem mengirimkan risk-based fraud alert terenkripsi ke BPK & KPK yang dapat didekripsi melalui skema Multi-Party Threshold Auditor Viewing Key (2-of-2).")
+                        : (state.analogy
+                            ? "Sistem menyalakan bukti matematis '100% SAH' di portal publik tanpa memajang NIK atau alamat warga (aman UU PDP) dan kebal serangan komputer kuantum masa depan."
+                            : "Mesin pembukti menghasilkan argumen zk-STARK berbasis fungsi hash tahan kuantum (tanpa trusted setup) ke portal publik, menjaga privasi KPM sesuai mandat UU PDP.")
+                }
+            }[state.step];
+
+            head.textContent = copy.h;
+            body.textContent = copy.b;
+        }
+
+        // View 2 Logic: Public zk-STARK Verify & 2-of-2 Multi-Sig Forensic Terminal
+        function runPublicZkVerify() {
+            const out = document.getElementById('zkVerifyOutput');
+            const anom = isCurrentScenarioAnomalous();
+            if (anom) {
+                out.className = "bg-shell border border-warn/50 rounded-md p-3 font-mono text-[11px] text-warn";
+                out.textContent = "[VERIFIKASI PUBLIK] Transaksi ini berstatus DIBLOKIR oleh Smart Contract. Bukti penolakan valid: Rp0 keluar dari Kas Negara.";
+            } else {
+                out.className = "bg-shell border border-ok/50 rounded-md p-3 font-mono text-[11px] text-ok";
+                out.textContent = "[VERIFIED dalam 14ms] FRI Polynomial Commitment cocok! Completeness=OK, Soundness=OK, Zero-Knowledge=OK (0 byte data NIK terekspos).";
+            }
+        }
+
+        function toggleKey(party) {
+            if (party === 'bpk') state.keyBpk = !state.keyBpk;
+            if (party === 'kpk') state.keyKpk = !state.keyKpk;
+            renderAuditComparison();
+        }
+
+        function renderAuditComparison() {
+            document.getElementById('swKeyBpk').classList.toggle('on', state.keyBpk);
+            document.getElementById('swKeyKpk').classList.toggle('on', state.keyKpk);
+
+            const anom = isCurrentScenarioAnomalous();
+            const txMap = { A: 'TX-BLT-2027-0841', B: 'TX-PBM-2027-1194', C: 'TX-ERR-2027-0409', D: 'TX-BFT-2027-9901' };
+            document.getElementById('pubViewTxId').textContent = txMap[state.scenario];
+            document.getElementById('pubViewVerdict').textContent = anom
+                ? "DIBLOKIR OTOMATIS (Dana Negara Terselamatkan)"
+                : "VALID (100% Kriteria Hukum Terpenuhi)";
+            document.getElementById('pubViewVerdict').className = anom ? "text-warn" : "text-ok";
+
+            const bothKeys = state.keyBpk && state.keyKpk;
+            const term = document.getElementById('forensicTerminal');
+            const lbl = document.getElementById('auditLockLabel');
+
+            if (!anom) {
+                lbl.textContent = "Privasi Warga Dijaga";
+                lbl.className = "font-mono text-[11px] text-ok";
+                term.innerHTML = `
+                    <div class="text-muted">// Status Transaksi: BERSIH (0 Red Flag)</div>
+                    <div class="text-sub">Payload: ENC_ZK_PROTECTED[0x99a4...e102]</div>
+                    <div class="text-ok pt-2">Tidak ada anomali pada skenario ini. Identitas warga miskin yang jujur tetap terkunci secara kriptografis. (Pilih Skenario 03 atau 04 di atas untuk menguji pembukaan bukti korupsi).</div>
+                `;
+                return;
+            }
+
+            if (!bothKeys) {
+                lbl.textContent = `Menunggu Kuorum Kunci (${(state.keyBpk ? 1 : 0) + (state.keyKpk ? 1 : 0)}/2)`;
+                lbl.className = "font-mono text-[11px] text-warn";
+                term.innerHTML = `
+                    <div class="text-err font-semibold">[RED FLAG TERDETEKSI PADA ${txMap[state.scenario]}]</div>
+                    <div class="text-sub">Ciphertext Forensik: 0x44f9c8a1e0029b...d381</div>
+                    <div class="text-warn pt-2">Aktifkan KEDUA saklar kunci (Kunci BPK + Kunci KPK) di atas untuk mendekripsi identitas pelanggar secara sah.</div>
+                `;
+            } else {
+                lbl.textContent = "Terdekripsi (2/2 Sah)";
+                lbl.className = "font-mono text-[11px] text-ok";
+                if (state.scenario === 'C') {
+                    term.innerHTML = `
+                        <div class="text-ok font-semibold">[DEKRIPSI THRESHOLD 2-OF-2 BERHASIL]</div>
+                        <div>Kasus        : <span class="text-err">Inclusion Error / Titipan Kerabat Mampu</span></div>
+                        <div>NIK Terlapor : <span class="text-ink">3201140802910009 (Pengusul: Akun_Operator_04)</span></div>
+                        <div>Bukti Silang : <span class="text-warn">ID PLN 2.200 VA &amp; STNK Mobil Thn 2023 Aktif</span></div>
+                        <div>Status Kas   : <span class="text-ok">Rp600.000 Berhasil Dibekukan Sebelum Cair</span></div>
+                    `;
+                } else if (state.scenario === 'D') {
+                    term.innerHTML = `
+                        <div class="text-ok font-semibold">[DEKRIPSI THRESHOLD 2-OF-2 BERHASIL]</div>
+                        <div>Kasus        : <span class="text-err">Percobaan Manipulasi Database Server Sepihak</span></div>
+                        <div>Sumber Node  : <span class="text-ink">Node_01 (IP Internal 10.24.11.88 · Session #914)</span></div>
+                        <div>Bukti BFT    : <span class="text-warn">Hash ditolak oleh Kemensos, BI, BPK, &amp; KPK</span></div>
+                        <div>Status Kas   : <span class="text-ok">World State Utuh · Tidak Ada Perubahan Pagu</span></div>
+                    `;
+                } else {
+                    term.innerHTML = `
+                        <div class="text-ok font-semibold">[DEKRIPSI THRESHOLD 2-OF-2 BERHASIL]</div>
+                        <div>Kasus        : <span class="text-err">Pelanggaran Komoditas Purpose-Bound Voucher</span></div>
+                        <div>Titik Kasir  : <span class="text-ink">Warung_UMKM_082 · Percobaan Klaim Non-Pangan</span></div>
+                        <div>Status Kas   : <span class="text-ok">Transaksi Ditolak Otomatis oleh Smart Contract</span></div>
+                    `;
+                }
+            }
+        }
+
+        function renderSpecsView() {
+            const box = document.getElementById('specCodeBlock');
+            const anom = isCurrentScenarioAnomalous();
+            const activeSet = state.step === 1 ? [2,3,4]
+                            : state.step === 2 ? [5,6,7,8]
+                            : state.step === 3 ? (anom ? [9,13,14] : [9,10,11])
+                            : (anom ? [13,14,15] : [11,12]);
+
+            box.innerHTML = codeLines.map(l => {
+                const hit = activeSet.includes(l.n);
+                const errHit = hit && l.n >= 13;
+                const cls = hit
+                    ? (errHit ? 'bg-err/15 text-err border-l-2 border-err pl-2' : 'bg-ok/15 text-ok border-l-2 border-ok pl-2')
+                    : 'text-sub pl-2.5';
+                return `<div class="py-0.5 whitespace-pre ${cls}"><span class="text-muted mr-3 select-none">${String(l.n).padStart(2,'0')}</span>${l.t}</div>`;
+            }).join('');
+        }
+
+        window.onload = function() {
+            renderAll();
+        };
+    </script>
+</body>
+</html>
